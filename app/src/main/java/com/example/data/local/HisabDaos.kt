@@ -47,3 +47,16 @@ interface ObservationJournalDao {
     @Query("DELETE FROM observation_journal WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface LocalUserDao {
+    @Query("SELECT * FROM local_users WHERE email = :email LIMIT 1")
+    suspend fun findByEmail(email: String): LocalUserEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(user: LocalUserEntity): Long
+
+    @Query("UPDATE local_users SET passwordHash = :hash, passwordSalt = :salt WHERE email = :email")
+    suspend fun updatePassword(email: String, hash: String, salt: String): Int
+}
+

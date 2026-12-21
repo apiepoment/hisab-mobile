@@ -24,6 +24,11 @@ data class UserPreferences(
     val isHanafiAsr: Boolean = false,
     val hijriOffsetDays: Int = 0,
     val observerDisplayName: String = "Pengamat Falak",
+    val onboardingCompleted: Boolean = false,
+    val authResolved: Boolean = false,
+    val isGuestOffline: Boolean = false,
+    val loggedInEmail: String = "",
+    val loggedInName: String = "",
 )
 
 class UserPreferencesStore(private val context: Context) {
@@ -36,6 +41,11 @@ class UserPreferencesStore(private val context: Context) {
         val HANAFI_ASR = booleanPreferencesKey("hanafi_asr")
         val HIJRI_OFFSET = intPreferencesKey("hijri_offset")
         val OBSERVER_NAME = stringPreferencesKey("observer_name")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val AUTH_RESOLVED = booleanPreferencesKey("auth_resolved")
+        val IS_GUEST_OFFLINE = booleanPreferencesKey("is_guest_offline")
+        val LOGGED_IN_EMAIL = stringPreferencesKey("logged_in_email")
+        val LOGGED_IN_NAME = stringPreferencesKey("logged_in_name")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabDataStore.data.map { p ->
@@ -50,6 +60,11 @@ class UserPreferencesStore(private val context: Context) {
             isHanafiAsr = p[Keys.HANAFI_ASR] ?: false,
             hijriOffsetDays = p[Keys.HIJRI_OFFSET] ?: 0,
             observerDisplayName = p[Keys.OBSERVER_NAME] ?: "Pengamat Falak",
+            onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: false,
+            authResolved = p[Keys.AUTH_RESOLVED] ?: false,
+            isGuestOffline = p[Keys.IS_GUEST_OFFLINE] ?: false,
+            loggedInEmail = p[Keys.LOGGED_IN_EMAIL] ?: "",
+            loggedInName = p[Keys.LOGGED_IN_NAME] ?: "",
         )
     }
 
@@ -83,5 +98,37 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setObserverName(name: String) {
         context.hisabDataStore.edit { it[Keys.OBSERVER_NAME] = name.trim().ifEmpty { "Pengamat Falak" } }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.hisabDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setLoggedInSession(email: String, fullName: String) {
+        context.hisabDataStore.edit {
+            it[Keys.AUTH_RESOLVED] = true
+            it[Keys.IS_GUEST_OFFLINE] = false
+            it[Keys.LOGGED_IN_EMAIL] = email
+            it[Keys.LOGGED_IN_NAME] = fullName
+            it[Keys.OBSERVER_NAME] = fullName
+        }
+    }
+
+    suspend fun setGuestOfflineSession() {
+        context.hisabDataStore.edit {
+            it[Keys.AUTH_RESOLVED] = true
+            it[Keys.IS_GUEST_OFFLINE] = true
+            it[Keys.LOGGED_IN_EMAIL] = ""
+            it[Keys.LOGGED_IN_NAME] = ""
+        }
+    }
+
+    suspend fun clearAuthSession() {
+        context.hisabDataStore.edit {
+            it[Keys.AUTH_RESOLVED] = false
+            it[Keys.IS_GUEST_OFFLINE] = false
+            it[Keys.LOGGED_IN_EMAIL] = ""
+            it[Keys.LOGGED_IN_NAME] = ""
+        }
     }
 }

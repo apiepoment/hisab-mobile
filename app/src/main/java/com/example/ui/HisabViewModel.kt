@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AuthResult
 import com.example.data.HisabRepository
 import com.example.data.local.CalculationHistoryEntity
 import com.example.data.local.HisabDatabase
@@ -32,12 +33,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
+
+enum class AppEntryStage {
+    SPLASH,
+    ONBOARDING,
+    AUTH,
+    MAIN,
+}
 
 enum class MainTab(val label: String) {
     HOME("Beranda"),
@@ -58,6 +67,9 @@ enum class SubScreen {
 data class DateYmd(val year: Int, val month: Int, val day: Int)
 
 data class HisabUiState(
+    val entryStage: AppEntryStage = AppEntryStage.SPLASH,
+    val authLoading: Boolean = false,
+    val authError: String? = null,
     val selectedTab: MainTab = MainTab.HOME,
     val activeSubScreen: SubScreen = SubScreen.NONE,
     val today: DateYmd = currentLocalDate(),
@@ -93,6 +105,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         locationDao = db.savedLocationDao(),
         historyDao = db.calculationHistoryDao(),
         journalDao = db.observationJournalDao(),
+        userDao = db.localUserDao(),
     )
     private val prefsStore = UserPreferencesStore(application)
 
@@ -154,6 +167,144 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     config = newConfig,
                     prayerMethod = prefs.prayerMethod,
                     isHanafiAsr = prefs.isHanafiAsr,
+                )
+            }
+        }
+    }
+
+    fun onSplashFinished() {
+        viewModelScope.launch {
+            val prefs = prefsStore.preferences.first()
+            val next = when {
+                !prefs.onboardingCompleted -> AppEntryStage.ONBOARDING
+                !prefs.authResolved -> AppEntryStage.AUTH
+                else -> AppEntryStage.MAIN
+            }
+            _uiState.update { it.copy(entryStage = next, authError = null) }
+        }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch {
+            prefsStore.setOnboardingCompleted(true)
+            val prefs = prefsStore.preferences.first()
+            val next = if (prefs.authResolved) AppEntryStage.MAIN else AppEntryStage.AUTH
+            _uiState.update { it.copy(entryStage = next, authError = null) }
+        }
+    }
+
+    fun replaySplash() {
+        _uiState.update { it.copy(entryStage = AppEntryStage.SPLASH, activeSubScreen = SubScreen.NONE) }
+    }
+
+    fun replayOnboarding() {
+        _uiState.update { it.copy(entryStage = AppEntryStage.ONBOARDING, activeSubScreen = SubScreen.NONE) }
+    }
+
+    fun clearAuthError() {
+        _uiState.update { it.copy(authError = null) }
+    }
+
+    fun loginWithEmail(email: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true, authError = null) }
+            val result = withContext(Dispatchers.IO) {
+                repository.loginLocalUser(email, password)
+            }
+            when (result) {
+                is AuthResult.Success -> {
+                    prefsStore.setLoggedInSession(result.email, result.fullName)
+                    _uiState.update {
+                        it.copy(
+                            authLoading = false,
+                            authError = null,
+                            entryStage = AppEntryStage.MAIN,
+                            selectedTab = MainTab.HOME,
+                            toastMessage = "Selamat datang, ${result.fullName}.",
+                        )
+                    }
+                }
+
+                is AuthResult.Error -> {
+                    _uiState.update { it.copy(authLoading = false, authError = result.message) }
+                }
+            }
+        }
+    }
+
+    fun registerWithEmail(fullName: String, email: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true, authError = null) }
+            val result = withContext(Dispatchers.IO) {
+                repository.registerLocalUser(fullName, email, password)
+            }
+            when (result) {
+                is AuthResult.Success -> {
+                    prefsStore.setLoggedInSession(result.email, result.fullName)
+                    _uiState.update {
+                        it.copy(
+                            authLoading = false,
+                            authError = null,
+                            entryStage = AppEntryStage.MAIN,
+                            selectedTab = MainTab.HOME,
+                            toastMessage = "Akun lokal berhasil dibuat untuk ${result.fullName}.",
+                        )
+                    }
+                }
+
+                is AuthResult.Error -> {
+                    _uiState.update { it.copy(authLoading = false, authError = result.message) }
+                }
+            }
+        }
+    }
+
+    fun resetLocalPassword(email: String, newPassword: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true, authError = null) }
+            val result = withContext(Dispatchers.IO) {
+                repository.resetLocalPassword(email, newPassword)
+            }
+            when (result) {
+                is AuthResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            authLoading = false,
+                            authError = null,
+                            toastMessage = "Kata sandi lokal berhasil diperbarui. Silakan masuk.",
+                        )
+                    }
+                }
+
+                is AuthResult.Error -> {
+                    _uiState.update { it.copy(authLoading = false, authError = result.message) }
+                }
+            }
+        }
+    }
+
+    fun continueOfflineGuest() {
+        viewModelScope.launch {
+            prefsStore.setGuestOfflineSession()
+            _uiState.update {
+                it.copy(
+                    authError = null,
+                    entryStage = AppEntryStage.MAIN,
+                    selectedTab = MainTab.HOME,
+                    toastMessage = "Masuk dalam Mode Offline (tanpa akun).",
+                )
+            }
+        }
+    }
+
+    fun signOutToAuth() {
+        viewModelScope.launch {
+            prefsStore.clearAuthSession()
+            _uiState.update {
+                it.copy(
+                    authError = null,
+                    activeSubScreen = SubScreen.NONE,
+                    entryStage = AppEntryStage.AUTH,
                 )
             }
         }

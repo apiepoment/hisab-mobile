@@ -68,3 +68,17 @@ data class ObservationJournalEntity(
     val photoUri: String? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
+
+@Entity(
+    tableName = "local_users",
+    indices = [androidx.room.Index(value = ["email"], unique = true)],
+)
+data class LocalUserEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val fullName: String,
+    val email: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+

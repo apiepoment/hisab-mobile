@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,9 +42,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.AppEntryStage
 import com.example.ui.HisabViewModel
 import com.example.ui.MainTab
 import com.example.ui.SubScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.EducationScreen
 import com.example.ui.screens.HisabScreen
@@ -50,8 +54,10 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LocationPickerDialog
 import com.example.ui.screens.ObservationScreen
+import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SkyScreen
+import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.WorshipScreen
 import com.example.ui.theme.HisabMobileTheme
 
@@ -86,123 +92,163 @@ fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
     }
 
     HisabMobileTheme(darkTheme = prefs.darkModeEnabled) {
-        val showBottomBar = state.activeSubScreen == SubScreen.NONE
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (showBottomBar) {
-                    HisabBottomBar(
-                        selectedTab = state.selectedTab,
-                        onSelectTab = viewModel::selectTab,
-                    )
+        Crossfade(
+            targetState = state.entryStage,
+            animationSpec = tween(durationMillis = 320),
+            label = "entryStageCrossfade",
+        ) { stage ->
+            when (stage) {
+                AppEntryStage.SPLASH -> {
+                    SplashScreen(onFinished = viewModel::onSplashFinished)
                 }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                when (state.activeSubScreen) {
-                    SubScreen.WORSHIP -> WorshipScreen(
-                        state = state,
-                        prayerMethod = prefs.prayerMethod,
-                        isHanafiAsr = prefs.isHanafiAsr,
-                        onBack = viewModel::closeSubScreen,
-                        onSelectMethod = viewModel::setPrayerMethod,
-                        onToggleHanafi = viewModel::setHanafiAsr,
-                    )
 
-                    SubScreen.OBSERVATION -> ObservationScreen(
-                        state = state,
-                        defaultObserverName = prefs.observerDisplayName,
-                        journals = journals,
-                        onBack = viewModel::closeSubScreen,
-                        onSave = viewModel::saveObservation,
-                        onDelete = viewModel::deleteObservation,
-                    )
+                AppEntryStage.ONBOARDING -> {
+                    OnboardingScreen(onComplete = viewModel::completeOnboarding)
+                }
 
-                    SubScreen.EDUCATION -> EducationScreen(
-                        onBack = viewModel::closeSubScreen,
-                    )
-
-                    SubScreen.HISTORY -> HistoryScreen(
-                        history = history,
-                        onBack = viewModel::closeSubScreen,
-                        onLoad = viewModel::loadHistoryItem,
-                        onDelete = viewModel::deleteHistoryItem,
-                    )
-
-                    SubScreen.NONE -> when (state.selectedTab) {
-                        MainTab.HOME -> HomeScreen(
-                            state = state,
-                            history = history,
-                            onSelectTab = viewModel::selectTab,
-                            onOpenSubScreen = viewModel::openSubScreen,
-                            onJumpToIjtimak = viewModel::jumpToNextIjtimakSunset,
-                            onOpenLocationPicker = { showLocationDialog = true },
-                            onOpenHistoryItem = viewModel::loadHistoryItem,
+                AppEntryStage.AUTH -> {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                    ) { innerPadding ->
+                        AuthScreen(
+                            isLoading = state.authLoading,
+                            errorMessage = state.authError,
+                            onClearError = viewModel::clearAuthError,
+                            onLogin = viewModel::loginWithEmail,
+                            onRegister = viewModel::registerWithEmail,
+                            onResetPassword = viewModel::resetLocalPassword,
+                            onContinueOffline = viewModel::continueOfflineGuest,
+                            modifier = Modifier.padding(innerPadding),
                         )
+                    }
+                }
 
-                        MainTab.HISAB -> HisabScreen(
-                            state = state,
-                            onSelectDate = viewModel::setTargetDate,
-                            onShiftDate = viewModel::shiftTargetDate,
-                            onOpenLocationPicker = { showLocationDialog = true },
-                            onUpdateConfig = viewModel::updateCalculationConfig,
-                            onAddCustomRule = viewModel::addCustomRule,
-                            onRemoveCustomRule = viewModel::removeCustomRule,
-                            onSaveReport = viewModel::saveCurrentReportToHistory,
-                            onShareReport = {
-                                val text = viewModel.buildShareReportText()
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Laporan Hisab Hilal — HISAB Mobile")
-                                    putExtra(Intent.EXTRA_TEXT, text)
+                AppEntryStage.MAIN -> {
+                    val showBottomBar = state.activeSubScreen == SubScreen.NONE
+
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        bottomBar = {
+                            if (showBottomBar) {
+                                HisabBottomBar(
+                                    selectedTab = state.selectedTab,
+                                    onSelectTab = viewModel::selectTab,
+                                )
+                            }
+                        },
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                        ) {
+                            when (state.activeSubScreen) {
+                                SubScreen.WORSHIP -> WorshipScreen(
+                                    state = state,
+                                    prayerMethod = prefs.prayerMethod,
+                                    isHanafiAsr = prefs.isHanafiAsr,
+                                    onBack = viewModel::closeSubScreen,
+                                    onSelectMethod = viewModel::setPrayerMethod,
+                                    onToggleHanafi = viewModel::setHanafiAsr,
+                                )
+
+                                SubScreen.OBSERVATION -> ObservationScreen(
+                                    state = state,
+                                    defaultObserverName = prefs.observerDisplayName,
+                                    journals = journals,
+                                    onBack = viewModel::closeSubScreen,
+                                    onSave = viewModel::saveObservation,
+                                    onDelete = viewModel::deleteObservation,
+                                )
+
+                                SubScreen.EDUCATION -> EducationScreen(
+                                    onBack = viewModel::closeSubScreen,
+                                )
+
+                                SubScreen.HISTORY -> HistoryScreen(
+                                    history = history,
+                                    onBack = viewModel::closeSubScreen,
+                                    onLoad = viewModel::loadHistoryItem,
+                                    onDelete = viewModel::deleteHistoryItem,
+                                )
+
+                                SubScreen.NONE -> when (state.selectedTab) {
+                                    MainTab.HOME -> HomeScreen(
+                                        state = state,
+                                        history = history,
+                                        onSelectTab = viewModel::selectTab,
+                                        onOpenSubScreen = viewModel::openSubScreen,
+                                        onJumpToIjtimak = viewModel::jumpToNextIjtimakSunset,
+                                        onOpenLocationPicker = { showLocationDialog = true },
+                                        onOpenHistoryItem = viewModel::loadHistoryItem,
+                                    )
+
+                                    MainTab.HISAB -> HisabScreen(
+                                        state = state,
+                                        onSelectDate = viewModel::setTargetDate,
+                                        onShiftDate = viewModel::shiftTargetDate,
+                                        onOpenLocationPicker = { showLocationDialog = true },
+                                        onUpdateConfig = viewModel::updateCalculationConfig,
+                                        onAddCustomRule = viewModel::addCustomRule,
+                                        onRemoveCustomRule = viewModel::removeCustomRule,
+                                        onSaveReport = viewModel::saveCurrentReportToHistory,
+                                        onShareReport = {
+                                            val text = viewModel.buildShareReportText()
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, "Laporan Hisab Hilal — HISAB Mobile")
+                                                putExtra(Intent.EXTRA_TEXT, text)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "Bagikan Laporan Hisab"))
+                                        },
+                                        onRecalculate = viewModel::recalculateHisab,
+                                    )
+
+                                    MainTab.SKY -> SkyScreen(state = state)
+
+                                    MainTab.CALENDAR -> CalendarScreen(
+                                        state = state,
+                                        hijriOffsetDays = prefs.hijriOffsetDays,
+                                        onOffsetChange = viewModel::setHijriOffsetDays,
+                                        onJumpToDateHisab = { y, m, d ->
+                                            viewModel.setTargetDate(y, m, d)
+                                            viewModel.selectTab(MainTab.HISAB)
+                                        },
+                                    )
+
+                                    MainTab.PROFILE -> ProfileScreen(
+                                        state = state,
+                                        preferences = prefs,
+                                        historyCount = history.size,
+                                        journalCount = journals.size,
+                                        onToggleDarkMode = viewModel::setDarkMode,
+                                        onOpenLocationPicker = { showLocationDialog = true },
+                                        onOpenSubScreen = viewModel::openSubScreen,
+                                        onReplaySplash = viewModel::replaySplash,
+                                        onReplayOnboarding = viewModel::replayOnboarding,
+                                        onLogoutOrOpenAuth = viewModel::signOutToAuth,
+                                    )
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Bagikan Laporan Hisab"))
-                            },
-                            onRecalculate = viewModel::recalculateHisab,
-                        )
+                            }
+                        }
+                    }
 
-                        MainTab.SKY -> SkyScreen(state = state)
-
-                        MainTab.CALENDAR -> CalendarScreen(
-                            state = state,
-                            hijriOffsetDays = prefs.hijriOffsetDays,
-                            onOffsetChange = viewModel::setHijriOffsetDays,
-                            onJumpToDateHisab = { y, m, d ->
-                                viewModel.setTargetDate(y, m, d)
-                                viewModel.selectTab(MainTab.HISAB)
-                            },
-                        )
-
-                        MainTab.PROFILE -> ProfileScreen(
-                            state = state,
-                            preferences = prefs,
-                            historyCount = history.size,
-                            journalCount = journals.size,
-                            onToggleDarkMode = viewModel::setDarkMode,
-                            onOpenLocationPicker = { showLocationDialog = true },
-                            onOpenSubScreen = viewModel::openSubScreen,
+                    if (showLocationDialog) {
+                        LocationPickerDialog(
+                            locations = locations,
+                            activeLocationId = state.activeLocation.id,
+                            onDismiss = { showLocationDialog = false },
+                            onSelect = viewModel::selectLocation,
+                            onAddCustom = viewModel::addCustomLocation,
+                            onDeleteCustom = viewModel::deleteCustomLocation,
                         )
                     }
                 }
             }
-        }
-
-        if (showLocationDialog) {
-            LocationPickerDialog(
-                locations = locations,
-                activeLocationId = state.activeLocation.id,
-                onDismiss = { showLocationDialog = false },
-                onSelect = viewModel::selectLocation,
-                onAddCustom = viewModel::addCustomLocation,
-                onDeleteCustom = viewModel::deleteCustomLocation,
-            )
         }
     }
 }

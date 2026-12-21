@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,24 +10,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserPreferences
 import com.example.ui.HisabUiState
@@ -43,8 +57,13 @@ fun ProfileScreen(
     onToggleDarkMode: (Boolean) -> Unit,
     onOpenLocationPicker: () -> Unit,
     onOpenSubScreen: (SubScreen) -> Unit,
+    onReplaySplash: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+    onLogoutOrOpenAuth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isSignedIn = !preferences.isGuestOffline && preferences.loggedInEmail.isNotBlank()
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -60,6 +79,63 @@ fun ProfileScreen(
         // Brand Identity Card using User's Logo
         item {
             HisabLogoBanner(height = 64.dp)
+        }
+
+        // Account Card
+        item {
+            EditorialCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isSignedIn) preferences.loggedInName else "Mode Offline (Tamu)",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = if (isSignedIn) preferences.loggedInEmail else "Akun lokal belum masuk — data tetap tersimpan di perangkat.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onLogoutOrOpenAuth,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("profile_auth_action_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isSignedIn) Icons.AutoMirrored.Outlined.Logout else Icons.Outlined.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = if (isSignedIn) "Keluar / Ganti Akun" else "Masuk / Daftar Akun",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
         }
 
         // Active Location & Display
@@ -127,6 +203,20 @@ fun ProfileScreen(
                     title = "Edukasi Ilmu Falak",
                     subtitle = "Penjelasan 6 metode & rumus",
                     onClick = { onOpenSubScreen(SubScreen.EDUCATION) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuRow(
+                    icon = Icons.Outlined.PlayCircleOutline,
+                    title = "Putar Ulang Intro Video",
+                    subtitle = "Lihat layar pembuka aplikasi",
+                    onClick = onReplaySplash,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuRow(
+                    icon = Icons.Outlined.Slideshow,
+                    title = "Ulangi Pengenalan (Onboarding)",
+                    subtitle = "Panduan 4 langkah HISAB Mobile",
+                    onClick = onReplayOnboarding,
                 )
             }
         }
