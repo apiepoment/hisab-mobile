@@ -1,0 +1,244 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.HisabViewModel
+import com.example.ui.MainTab
+import com.example.ui.SubScreen
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.EducationScreen
+import com.example.ui.screens.HisabScreen
+import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LocationPickerDialog
+import com.example.ui.screens.ObservationScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.SkyScreen
+import com.example.ui.screens.WorshipScreen
+import com.example.ui.theme.HisabMobileTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            HisabMobileApp()
+        }
+    }
+}
+
+@Composable
+fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val locations by viewModel.savedLocations.collectAsStateWithLifecycle()
+    val history by viewModel.calculationHistory.collectAsStateWithLifecycle()
+    val journals by viewModel.observationJournals.collectAsStateWithLifecycle()
+
+    var showLocationDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(state.toastMessage) {
+        val msg = state.toastMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearToast()
+        }
+    }
+
+    HisabMobileTheme(darkTheme = prefs.darkModeEnabled) {
+        val showBottomBar = state.activeSubScreen == SubScreen.NONE
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (showBottomBar) {
+                    HisabBottomBar(
+                        selectedTab = state.selectedTab,
+                        onSelectTab = viewModel::selectTab,
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                when (state.activeSubScreen) {
+                    SubScreen.WORSHIP -> WorshipScreen(
+                        state = state,
+                        prayerMethod = prefs.prayerMethod,
+                        isHanafiAsr = prefs.isHanafiAsr,
+                        onBack = viewModel::closeSubScreen,
+                        onSelectMethod = viewModel::setPrayerMethod,
+                        onToggleHanafi = viewModel::setHanafiAsr,
+                    )
+
+                    SubScreen.OBSERVATION -> ObservationScreen(
+                        state = state,
+                        defaultObserverName = prefs.observerDisplayName,
+                        journals = journals,
+                        onBack = viewModel::closeSubScreen,
+                        onSave = viewModel::saveObservation,
+                        onDelete = viewModel::deleteObservation,
+                    )
+
+                    SubScreen.EDUCATION -> EducationScreen(
+                        onBack = viewModel::closeSubScreen,
+                    )
+
+                    SubScreen.HISTORY -> HistoryScreen(
+                        history = history,
+                        onBack = viewModel::closeSubScreen,
+                        onLoad = viewModel::loadHistoryItem,
+                        onDelete = viewModel::deleteHistoryItem,
+                    )
+
+                    SubScreen.NONE -> when (state.selectedTab) {
+                        MainTab.HOME -> HomeScreen(
+                            state = state,
+                            history = history,
+                            onSelectTab = viewModel::selectTab,
+                            onOpenSubScreen = viewModel::openSubScreen,
+                            onJumpToIjtimak = viewModel::jumpToNextIjtimakSunset,
+                            onOpenLocationPicker = { showLocationDialog = true },
+                            onOpenHistoryItem = viewModel::loadHistoryItem,
+                        )
+
+                        MainTab.HISAB -> HisabScreen(
+                            state = state,
+                            onSelectDate = viewModel::setTargetDate,
+                            onShiftDate = viewModel::shiftTargetDate,
+                            onOpenLocationPicker = { showLocationDialog = true },
+                            onUpdateConfig = viewModel::updateCalculationConfig,
+                            onAddCustomRule = viewModel::addCustomRule,
+                            onRemoveCustomRule = viewModel::removeCustomRule,
+                            onSaveReport = viewModel::saveCurrentReportToHistory,
+                            onShareReport = {
+                                val text = viewModel.buildShareReportText()
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Laporan Hisab Hilal — HISAB Mobile")
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Bagikan Laporan Hisab"))
+                            },
+                            onRecalculate = viewModel::recalculateHisab,
+                        )
+
+                        MainTab.SKY -> SkyScreen(state = state)
+
+                        MainTab.CALENDAR -> CalendarScreen(
+                            state = state,
+                            hijriOffsetDays = prefs.hijriOffsetDays,
+                            onOffsetChange = viewModel::setHijriOffsetDays,
+                            onJumpToDateHisab = { y, m, d ->
+                                viewModel.setTargetDate(y, m, d)
+                                viewModel.selectTab(MainTab.HISAB)
+                            },
+                        )
+
+                        MainTab.PROFILE -> ProfileScreen(
+                            state = state,
+                            preferences = prefs,
+                            historyCount = history.size,
+                            journalCount = journals.size,
+                            onToggleDarkMode = viewModel::setDarkMode,
+                            onOpenLocationPicker = { showLocationDialog = true },
+                            onOpenSubScreen = viewModel::openSubScreen,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showLocationDialog) {
+            LocationPickerDialog(
+                locations = locations,
+                activeLocationId = state.activeLocation.id,
+                onDismiss = { showLocationDialog = false },
+                onSelect = viewModel::selectLocation,
+                onAddCustom = viewModel::addCustomLocation,
+                onDeleteCustom = viewModel::deleteCustomLocation,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HisabBottomBar(
+    selectedTab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        tonalElevation = 0.dp,
+    ) {
+        MainTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            val icon = when (tab) {
+                MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+                MainTab.HISAB -> if (selected) Icons.Filled.Calculate else Icons.Outlined.Calculate
+                MainTab.SKY -> if (selected) Icons.Filled.Public else Icons.Outlined.Public
+                MainTab.CALENDAR -> if (selected) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth
+                MainTab.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+            }
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectTab(tab) },
+                icon = { Icon(icon, contentDescription = tab.label) },
+                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+        }
+    }
+}

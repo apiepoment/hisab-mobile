@@ -1,0 +1,6 @@
+{
+  "name": "HISAB Mobile",
+  "description": "Kalkulator astronomi Islam dan visibilitas hilal multi-metode (Neo-MABIMS, Wujudul Hilal, Yallop, Odeh, Danjon, Kustom) dengan efemeris, kalender Hijriah, waktu salat, kompas kiblat, dan jurnal observasi offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">HISAB Mobile</string>
+    <string name="tagline">Calculate the Sky. Understand the Hilal.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_hisab">Hisab</string>
+    <string name="nav_sky">Langit</string>
+    <string name="nav_calendar">Kalender</string>
+    <string name="nav_profile">Profil</string>
+
+    <!-- Accessibility descriptions -->
+    <string name="cd_hisab_logo">Logo HISAB Mobile</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_add_observation">Tambah catatan observasi</string>
+    <string name="cd_delete">Hapus</string>
+    <string name="cd_share">Bagikan laporan</string>
+    <string name="cd_pick_location">Pilih lokasi</string>
+    <string name="cd_refresh">Perbarui perhitungan</string>
+    <string name="cd_moon_phase">Ilustrasi fase Bulan</string>
+    <string name="cd_qibla_compass">Kompas arah kiblat</string>
+    <string name="cd_sky_chart">Grafik posisi Matahari dan Bulan</string>
+    <string name="cd_photo_attachment">Foto observasi hilal</string>
+
+    <!-- Common labels -->
+    <string name="disclaimer_official">Prediksi astronomi tidak menggantikan keputusan otoritas resmi atau hasil rukyat aktual.</string>
+    <string name="btn_calculate_hilal">Hitung Posisi Hilal</string>
+    <string name="btn_save_result">Simpan ke Riwayat</string>
+    <string name="btn_export_report">Bagikan Laporan</string>
+    <string name="btn_save_location">Simpan Lokasi</string>
+    <string name="btn_use_gps">Gunakan GPS</string>
+    <string name="btn_save_journal">Simpan Jurnal</string>
+    <string name="btn_pick_photo">Pilih Foto Langit</string>
+    <string name="btn_convert_date">Konversi Tanggal</string>
+    <string name="engine_version_label">Meeus VSOP87/ELP2000-lite v1.0</string>
+</resources>
