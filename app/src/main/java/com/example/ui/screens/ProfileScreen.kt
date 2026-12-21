@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,14 +24,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Brightness3
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,12 +46,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.data.local.UserPreferences
 import com.example.ui.HisabUiState
 import com.example.ui.SubScreen
@@ -55,6 +72,9 @@ fun ProfileScreen(
     historyCount: Int,
     journalCount: Int,
     onToggleDarkMode: (Boolean) -> Unit,
+    onToggleRedLightMode: (Boolean) -> Unit,
+    onUpdateReminders: (Boolean?, Boolean?, Boolean?) -> Unit,
+    onNotifyMessage: (String) -> Unit,
     onOpenLocationPicker: () -> Unit,
     onOpenSubScreen: (SubScreen) -> Unit,
     onReplaySplash: () -> Unit,
@@ -62,6 +82,35 @@ fun ProfileScreen(
     onLogoutOrOpenAuth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            pendingAction?.invoke()
+        } else {
+            onNotifyMessage("Izin notifikasi ditolak — pengingat tidak akan muncul.")
+        }
+        pendingAction = null
+    }
+
+    fun requestOrEnableReminder(enabling: Boolean, apply: () -> Unit) {
+        if (!enabling || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            apply()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            apply()
+        } else {
+            pendingAction = apply
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     val isSignedIn = !preferences.isGuestOffline && preferences.loggedInEmail.isNotBlank()
 
     LazyColumn(
@@ -163,11 +212,84 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("Mode Malam Merah (Observatorium)", style = MaterialTheme.typography.bodyMedium)
+                            Text("Menjaga adaptasi gelap mata saat rukyat", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Switch(
+                        checked = preferences.redLightModeEnabled,
+                        onCheckedChange = onToggleRedLightMode,
+                        modifier = Modifier.testTag("profile_red_light_switch"),
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Spacer(modifier = Modifier.height(8.dp))
                 MenuRow(
                     icon = Icons.Outlined.LocationOn,
                     title = "Lokasi Pengamatan Aktif",
                     subtitle = "${state.activeLocation.name} (${state.activeLocation.timezoneLabel})",
                     onClick = onOpenLocationPicker,
+                )
+            }
+        }
+
+        // Automatic Offline Reminders (AlarmManager)
+        item {
+            EditorialCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Notifikasi & Pengingat Otomatis", style = MaterialTheme.typography.titleSmall)
+                }
+                Text(
+                    "Dijadwalkan secara lokal di perangkat (offline) menggunakan AlarmManager.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ReminderSwitchRow(
+                    title = "Jadwal Salat Harian",
+                    subtitle = "Subuh, Dzuhur, Ashar, Maghrib, Isya",
+                    checked = preferences.remindPrayers,
+                    testTag = "remind_prayers_switch",
+                    onToggle = { enabled ->
+                        requestOrEnableReminder(enabled) { onUpdateReminders(enabled, null, null) }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ReminderSwitchRow(
+                    title = "Ijtimak Berikutnya (H-1 Jam)",
+                    subtitle = "Pengingat konjungsi geosentrik bulan baru",
+                    checked = preferences.remindIjtimak,
+                    testTag = "remind_ijtimak_switch",
+                    onToggle = { enabled ->
+                        requestOrEnableReminder(enabled) { onUpdateReminders(null, enabled, null) }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ReminderSwitchRow(
+                    title = "Rashdul Qiblat",
+                    subtitle = "Harian & Istiwa A'zam (27–28 Mei, 15–16 Jul)",
+                    checked = preferences.remindRashdulQiblat,
+                    testTag = "remind_rashdul_switch",
+                    onToggle = { enabled ->
+                        requestOrEnableReminder(enabled) { onUpdateReminders(null, null, enabled) }
+                    },
                 )
             }
         }
@@ -196,6 +318,34 @@ fun ProfileScreen(
                     title = "Waktu Salat & Kompas Kiblat",
                     subtitle = preferences.prayerMethod.label,
                     onClick = { onOpenSubScreen(SubScreen.WORSHIP) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuRow(
+                    icon = Icons.Outlined.Map,
+                    title = "Peta Visibilitas Hilal Indonesia",
+                    subtitle = "Kontur Neo-MABIMS, Yallop & Odeh",
+                    onClick = { onOpenSubScreen(SubScreen.VISIBILITY_MAP) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuRow(
+                    icon = Icons.Outlined.CameraAlt,
+                    title = "AR Sky Finder",
+                    subtitle = "Kamera & reticle sensor menuju hilal",
+                    onClick = { onOpenSubScreen(SubScreen.AR_SKY_FINDER) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuRow(
+                    icon = Icons.Outlined.CalendarMonth,
+                    title = "Hisab Otomatis 12 Bulan Hijriah",
+                    subtitle = "Komparasi 1 tahun & ekspor CSV",
+                    onClick = { onOpenSubScreen(SubScreen.ANNUAL_HIJRI) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuRow(
+                    icon = Icons.Outlined.Brightness3,
+                    title = "Detektor Gerhana (Kusuf & Khusuf)",
+                    subtitle = "Gerhana Matahari & Bulan tahunan",
+                    onClick = { onOpenSubScreen(SubScreen.ECLIPSE) },
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 MenuRow(
@@ -283,3 +433,31 @@ private fun MenuRow(
         }
     }
 }
+
+@Composable
+private fun ReminderSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onToggle,
+            modifier = Modifier.testTag(testTag),
+        )
+    }
+}
+

@@ -14,19 +14,26 @@ import com.example.data.local.UserPreferencesStore
 import com.example.domain.astronomy.ComparisonOp
 import com.example.domain.astronomy.CustomCriteriaRule
 import com.example.domain.astronomy.CustomMetric
+import com.example.domain.astronomy.EclipseEvent
 import com.example.domain.astronomy.EphemerisEngine
+import com.example.domain.astronomy.ExtendedAstronomyEngine
 import com.example.domain.astronomy.HisabCalculationConfig
 import com.example.domain.astronomy.HisabCalculator
 import com.example.domain.astronomy.HisabReport
 import com.example.domain.astronomy.HijriDate
 import com.example.domain.astronomy.IjtimakInfo
+import com.example.domain.astronomy.MonthlyHijriPrediction
 import com.example.domain.astronomy.ObserverLocation
 import com.example.domain.astronomy.PrayerMethod
 import com.example.domain.astronomy.PrayerTimesResult
 import com.example.domain.astronomy.QiblaResult
 import com.example.domain.astronomy.SunMoonMetrics
 import com.example.domain.astronomy.TimeScale
+import com.example.domain.astronomy.TwilightTimings
+import com.example.domain.astronomy.VisibilityMapData
 import com.example.domain.astronomy.WorshipAndCalendarEngine
+import com.example.notifications.HisabReminderScheduler
+import com.example.widget.HisabSummaryWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,6 +69,10 @@ enum class SubScreen {
     OBSERVATION,
     EDUCATION,
     HISTORY,
+    VISIBILITY_MAP,
+    AR_SKY_FINDER,
+    ANNUAL_HIJRI,
+    ECLIPSE,
 }
 
 data class DateYmd(val year: Int, val month: Int, val day: Int)
@@ -78,6 +89,7 @@ data class HisabUiState(
     val config: HisabCalculationConfig = HisabCalculationConfig(),
     val customRules: List<CustomCriteriaRule> = HisabCalculator.defaultCustomRules(),
     val isCalculating: Boolean = false,
+    val isCalculatingExtended: Boolean = false,
     val todayMetrics: SunMoonMetrics? = null,
     val nextIjtimak: IjtimakInfo? = null,
     val todayHijri: HijriDate = WorshipAndCalendarEngine.gregorianToHijri(
@@ -86,6 +98,15 @@ data class HisabUiState(
     val todayPrayers: PrayerTimesResult? = null,
     val qibla: QiblaResult? = null,
     val hisabReport: HisabReport? = null,
+    val twilight: TwilightTimings? = null,
+    val brightLimbAngleDeg: Double = 270.0,
+    val visibilityMap: VisibilityMapData? = null,
+    val selectedHijriYear: Int = WorshipAndCalendarEngine.gregorianToHijri(
+        currentLocalDate().year, currentLocalDate().month, currentLocalDate().day,
+    ).year,
+    val annualHijriPredictions: List<MonthlyHijriPrediction> = emptyList(),
+    val selectedEclipseYear: Int = currentLocalDate().year,
+    val eclipses: List<EclipseEvent> = emptyList(),
     val toastMessage: String? = null,
 )
 
@@ -150,6 +171,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 val newConfig = _uiState.value.config.copy(
                     useRefraction = prefs.useRefraction,
                     useTopocentricForMabims = prefs.useTopocentricForMabims,
+                    pressureMbar = prefs.pressureMbar,
+                    temperatureC = prefs.temperatureC,
                 )
                 val today = currentLocalDate()
                 _uiState.update {
@@ -168,6 +191,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     prayerMethod = prefs.prayerMethod,
                     isHanafiAsr = prefs.isHanafiAsr,
                 )
+                syncWidgetAndReminders(loc, prefs)
             }
         }
     }
@@ -328,8 +352,11 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTargetDate(year: Int, month: Int, day: Int) {
         val clamped = DateYmd(year.coerceIn(1900, 2150), month.coerceIn(1, 12), day.coerceIn(1, 31))
-        _uiState.update { it.copy(targetDate = clamped) }
+        _uiState.update { it.copy(targetDate = clamped, visibilityMap = null) }
         recalculateHisab()
+        if (_uiState.value.activeSubScreen == SubScreen.VISIBILITY_MAP) {
+            computeVisibilityMap()
+        }
     }
 
     fun shiftTargetDate(days: Int) {
@@ -431,8 +458,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         val s = _uiState.value
         viewModelScope.launch {
             _uiState.update { it.copy(isCalculating = true) }
-            val report = withContext(Dispatchers.Default) {
-                HisabCalculator.calculate(
+            val (report, brightLimb) = withContext(Dispatchers.Default) {
+                val r = HisabCalculator.calculate(
                     localYear = s.targetDate.year,
                     localMonth = s.targetDate.month,
                     localDay = s.targetDate.day,
@@ -440,8 +467,55 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     config = s.config,
                     customRules = s.customRules,
                 )
+                r to ExtendedAstronomyEngine.brightLimbPositionAngleDeg(r.metrics)
             }
-            _uiState.update { it.copy(hisabReport = report, isCalculating = false) }
+            _uiState.update {
+                it.copy(
+                    hisabReport = report,
+                    brightLimbAngleDeg = brightLimb,
+                    isCalculating = false,
+                )
+            }
+        }
+    }
+
+    fun computeVisibilityMap() {
+        val s = _uiState.value
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCalculatingExtended = true) }
+            val grid = withContext(Dispatchers.Default) {
+                ExtendedAstronomyEngine.computeVisibilityGridIndonesia(
+                    year = s.targetDate.year,
+                    month = s.targetDate.month,
+                    day = s.targetDate.day,
+                    config = s.config,
+                )
+            }
+            _uiState.update { it.copy(visibilityMap = grid, isCalculatingExtended = false) }
+        }
+    }
+
+    fun loadAnnualHijri(hijriYear: Int) {
+        val s = _uiState.value
+        val clamped = hijriYear.coerceIn(1350, 1550)
+        viewModelScope.launch {
+            _uiState.update { it.copy(selectedHijriYear = clamped, isCalculatingExtended = true, annualHijriPredictions = emptyList()) }
+            val preds = withContext(Dispatchers.Default) {
+                ExtendedAstronomyEngine.computeAnnualHijriPredictions(clamped, s.activeLocation, s.config)
+            }
+            _uiState.update { it.copy(annualHijriPredictions = preds, isCalculatingExtended = false) }
+        }
+    }
+
+    fun loadEclipses(gregorianYear: Int) {
+        val s = _uiState.value
+        val clamped = gregorianYear.coerceIn(1950, 2100)
+        viewModelScope.launch {
+            _uiState.update { it.copy(selectedEclipseYear = clamped, isCalculatingExtended = true, eclipses = emptyList()) }
+            val list = withContext(Dispatchers.Default) {
+                ExtendedAstronomyEngine.scanEclipsesForYear(clamped, s.activeLocation)
+            }
+            _uiState.update { it.copy(eclipses = list, isCalculatingExtended = false) }
         }
     }
 
@@ -468,6 +542,9 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 val rashdul = WorshipAndCalendarEngine.findRashdulQiblatLocalHour(
                     today.year, today.month, today.day, loc,
                 )
+                val twilight = ExtendedAstronomyEngine.computeTwilightTimings(
+                    today.year, today.month, today.day, loc,
+                )
                 val report = HisabCalculator.calculate(
                     localYear = target.year,
                     localMonth = target.month,
@@ -476,20 +553,54 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     config = config,
                     customRules = rules,
                 )
-                Triple(
-                    Pair(todayMetrics, nextIj),
-                    Pair(prayers, qiblaBase.copy(rashdulQiblatLocalHour = rashdul)),
-                    report,
+                val brightLimb = ExtendedAstronomyEngine.brightLimbPositionAngleDeg(report.metrics)
+                DashboardBundle(
+                    todayMetrics = todayMetrics,
+                    nextIjtimak = nextIj,
+                    prayers = prayers,
+                    qibla = qiblaBase.copy(rashdulQiblatLocalHour = rashdul),
+                    twilight = twilight,
+                    report = report,
+                    brightLimbDeg = brightLimb,
                 )
             }
             _uiState.update {
                 it.copy(
-                    todayMetrics = computed.first.first,
-                    nextIjtimak = computed.first.second,
-                    todayPrayers = computed.second.first,
-                    qibla = computed.second.second,
-                    hisabReport = computed.third,
+                    todayMetrics = computed.todayMetrics,
+                    nextIjtimak = computed.nextIjtimak,
+                    todayPrayers = computed.prayers,
+                    qibla = computed.qibla,
+                    twilight = computed.twilight,
+                    hisabReport = computed.report,
+                    brightLimbAngleDeg = computed.brightLimbDeg,
                     isCalculating = false,
+                )
+            }
+        }
+    }
+
+    private data class DashboardBundle(
+        val todayMetrics: SunMoonMetrics,
+        val nextIjtimak: IjtimakInfo,
+        val prayers: PrayerTimesResult,
+        val qibla: QiblaResult,
+        val twilight: TwilightTimings,
+        val report: HisabReport,
+        val brightLimbDeg: Double,
+    )
+
+    private fun syncWidgetAndReminders(loc: ObserverLocation, prefs: UserPreferences) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                HisabSummaryWidget.refreshAll(getApplication())
+                HisabReminderScheduler.syncAllReminders(
+                    context = getApplication(),
+                    location = loc,
+                    prayerMethod = prefs.prayerMethod,
+                    isHanafiAsr = prefs.isHanafiAsr,
+                    remindPrayers = prefs.remindPrayers,
+                    remindIjtimak = prefs.remindIjtimak,
+                    remindRashdul = prefs.remindRashdulQiblat,
                 )
             }
         }
@@ -574,6 +685,39 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch { prefsStore.setDarkMode(enabled) }
+    }
+
+    fun setRedLightMode(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsStore.setRedLightMode(enabled)
+            _uiState.update {
+                it.copy(
+                    toastMessage = if (enabled) "Mode Malam Merah aktif untuk adaptasi gelap mata." else "Mode Malam Merah dinonaktifkan.",
+                )
+            }
+        }
+    }
+
+    fun setAtmosphericParams(pressureMbar: Double, temperatureC: Double) {
+        viewModelScope.launch {
+            prefsStore.setAtmosphericParams(pressureMbar, temperatureC)
+            _uiState.update {
+                it.copy(
+                    config = it.config.copy(pressureMbar = pressureMbar, temperatureC = temperatureC),
+                    toastMessage = String.format(Locale.US, "Refraksi diperbarui: %.0f mbar, %.1f°C", pressureMbar, temperatureC),
+                )
+            }
+        }
+    }
+
+    fun setReminders(prayers: Boolean? = null, ijtimak: Boolean? = null, rashdul: Boolean? = null) {
+        viewModelScope.launch {
+            prefsStore.setReminders(prayers = prayers, ijtimak = ijtimak, rashdul = rashdul)
+        }
+    }
+
+    fun showToast(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
     }
 
     fun setPrayerMethod(method: PrayerMethod) {

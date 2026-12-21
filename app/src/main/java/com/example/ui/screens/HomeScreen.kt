@@ -23,11 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Brightness3
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Visibility
@@ -339,6 +342,48 @@ fun HomeScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("quick_education"),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAccessTile(
+                    icon = Icons.Outlined.Map,
+                    title = "Peta Hilal",
+                    subtitle = "Kontur Indonesia",
+                    onClick = { onOpenSubScreen(SubScreen.VISIBILITY_MAP) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_visibility_map"),
+                )
+                QuickAccessTile(
+                    icon = Icons.Outlined.CameraAlt,
+                    title = "AR Finder",
+                    subtitle = "Bidik ufuk barat",
+                    onClick = { onOpenSubScreen(SubScreen.AR_SKY_FINDER) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_ar_finder"),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAccessTile(
+                    icon = Icons.Outlined.CalendarMonth,
+                    title = "12 Bulan",
+                    subtitle = "Hisab 1 tahun",
+                    onClick = { onOpenSubScreen(SubScreen.ANNUAL_HIJRI) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_annual_hijri"),
+                )
+                QuickAccessTile(
+                    icon = Icons.Outlined.Brightness3,
+                    title = "Gerhana",
+                    subtitle = "Kusuf & Khusuf",
+                    onClick = { onOpenSubScreen(SubScreen.ECLIPSE) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_eclipse"),
                 )
             }
         }

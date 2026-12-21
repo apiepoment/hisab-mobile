@@ -42,12 +42,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import com.example.export.HisabExporter
 import com.example.ui.AppEntryStage
 import com.example.ui.HisabViewModel
 import com.example.ui.MainTab
 import com.example.ui.SubScreen
+import com.example.ui.screens.AnnualHijriScreen
+import com.example.ui.screens.ArSkyFinderScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.EclipseScreen
 import com.example.ui.screens.EducationScreen
 import com.example.ui.screens.HisabScreen
 import com.example.ui.screens.HistoryScreen
@@ -58,6 +64,7 @@ import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SkyScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.VisibilityMapScreen
 import com.example.ui.screens.WorshipScreen
 import com.example.ui.theme.HisabMobileTheme
 
@@ -91,13 +98,14 @@ fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
         }
     }
 
-    HisabMobileTheme(darkTheme = prefs.darkModeEnabled) {
-        Crossfade(
-            targetState = state.entryStage,
-            animationSpec = tween(durationMillis = 320),
-            label = "entryStageCrossfade",
-        ) { stage ->
-            when (stage) {
+    HisabMobileTheme(darkTheme = prefs.darkModeEnabled || prefs.redLightModeEnabled) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Crossfade(
+                targetState = state.entryStage,
+                animationSpec = tween(durationMillis = 320),
+                label = "entryStageCrossfade",
+            ) { stage ->
+                when (stage) {
                 AppEntryStage.SPLASH -> {
                     SplashScreen(onFinished = viewModel::onSplashFinished)
                 }
@@ -176,6 +184,74 @@ fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
                                     onDelete = viewModel::deleteHistoryItem,
                                 )
 
+                                SubScreen.VISIBILITY_MAP -> VisibilityMapScreen(
+                                    state = state,
+                                    onBack = viewModel::closeSubScreen,
+                                    onSelectDate = viewModel::setTargetDate,
+                                    onRefreshMap = viewModel::computeVisibilityMap,
+                                    onUseCoordinateForHisab = { lat, lon ->
+                                        val offset = when {
+                                            lon < 115.0 -> 7.0
+                                            lon < 126.0 -> 8.0
+                                            else -> 9.0
+                                        }
+                                        val tzLabel = when (offset) {
+                                            7.0 -> "WIB (UTC+7)"
+                                            8.0 -> "WITA (UTC+8)"
+                                            else -> "WIT (UTC+9)"
+                                        }
+                                        val latTag = String.format(java.util.Locale.US, "%.2f°%s", kotlin.math.abs(lat), if (lat >= 0) "LU" else "LS")
+                                        val lonTag = String.format(java.util.Locale.US, "%.2f°%s", kotlin.math.abs(lon), if (lon >= 0) "BT" else "BB")
+                                        viewModel.selectLocation(
+                                            com.example.domain.astronomy.ObserverLocation(
+                                                id = 0L,
+                                                name = "Titik Peta ($latTag, $lonTag)",
+                                                latitudeDeg = lat,
+                                                longitudeDeg = lon,
+                                                elevationMeters = 10.0,
+                                                utcOffsetHours = offset,
+                                                timezoneLabel = tzLabel,
+                                            ),
+                                        )
+                                        viewModel.selectTab(MainTab.HISAB)
+                                    },
+                                )
+
+                                SubScreen.AR_SKY_FINDER -> ArSkyFinderScreen(
+                                    state = state,
+                                    onBack = viewModel::closeSubScreen,
+                                )
+
+                                SubScreen.ANNUAL_HIJRI -> AnnualHijriScreen(
+                                    state = state,
+                                    onBack = viewModel::closeSubScreen,
+                                    onChangeYear = viewModel::loadAnnualHijri,
+                                    onOpenMonthHisab = { y, m, d ->
+                                        viewModel.setTargetDate(y, m, d)
+                                        viewModel.selectTab(MainTab.HISAB)
+                                    },
+                                    onExportCsv = {
+                                        if (state.annualHijriPredictions.isNotEmpty()) {
+                                            val uri = HisabExporter.exportAnnualHijriCsv(
+                                                context = context,
+                                                predictions = state.annualHijriPredictions,
+                                                hijriYear = state.selectedHijriYear,
+                                                locationName = state.activeLocation.name,
+                                            )
+                                            HisabExporter.shareFileUri(
+                                                context, uri, "text/csv",
+                                                "Hisab 12 Bulan ${state.selectedHijriYear} H (CSV)",
+                                            )
+                                        }
+                                    },
+                                )
+
+                                SubScreen.ECLIPSE -> EclipseScreen(
+                                    state = state,
+                                    onBack = viewModel::closeSubScreen,
+                                    onChangeYear = viewModel::loadEclipses,
+                                )
+
                                 SubScreen.NONE -> when (state.selectedTab) {
                                     MainTab.HOME -> HomeScreen(
                                         state = state,
@@ -205,10 +281,23 @@ fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
                                             }
                                             context.startActivity(Intent.createChooser(intent, "Bagikan Laporan Hisab"))
                                         },
+                                        onExportPdf = {
+                                            val r = state.hisabReport ?: return@HisabScreen
+                                            val uri = HisabExporter.exportHisabPdf(context, r, state.targetDate)
+                                            HisabExporter.shareFileUri(context, uri, "application/pdf", "Laporan Hisab Hilal (PDF)")
+                                        },
+                                        onExportCsv = {
+                                            val r = state.hisabReport ?: return@HisabScreen
+                                            val uri = HisabExporter.exportEphemerisCsv(context, r, state.targetDate)
+                                            HisabExporter.shareFileUri(context, uri, "text/csv", "Data Efemeris 24 Jam (CSV)")
+                                        },
                                         onRecalculate = viewModel::recalculateHisab,
                                     )
 
-                                    MainTab.SKY -> SkyScreen(state = state)
+                                    MainTab.SKY -> SkyScreen(
+                                        state = state,
+                                        onApplyAtmosphere = viewModel::setAtmosphericParams,
+                                    )
 
                                     MainTab.CALENDAR -> CalendarScreen(
                                         state = state,
@@ -226,6 +315,9 @@ fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
                                         historyCount = history.size,
                                         journalCount = journals.size,
                                         onToggleDarkMode = viewModel::setDarkMode,
+                                        onToggleRedLightMode = viewModel::setRedLightMode,
+                                        onUpdateReminders = viewModel::setReminders,
+                                        onNotifyMessage = viewModel::showToast,
                                         onOpenLocationPicker = { showLocationDialog = true },
                                         onOpenSubScreen = viewModel::openSubScreen,
                                         onReplaySplash = viewModel::replaySplash,
@@ -248,6 +340,16 @@ fun HisabMobileApp(viewModel: HisabViewModel = viewModel()) {
                         )
                     }
                 }
+            }
+            }
+
+            // Non-blocking Red-Light Observatory Mode overlay to preserve scotopic (night) vision
+            if (prefs.redLightModeEnabled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x55AA0000)),
+                )
             }
         }
     }

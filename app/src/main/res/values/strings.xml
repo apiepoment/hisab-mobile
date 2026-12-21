@@ -33,4 +33,5 @@
     <string name="btn_pick_photo">Pilih Foto Langit</string>
     <string name="btn_convert_date">Konversi Tanggal</string>
     <string name="engine_version_label">Meeus VSOP87/ELP2000-lite v1.0</string>
+    <string name="widget_description">Tanggal Hijriah, fase Bulan, dan jadwal salat berikutnya dari HISAB Mobile.</string>
 </resources>

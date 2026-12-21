@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.astronomy.ExtendedAstronomyEngine
 import com.example.domain.astronomy.PrayerMethod
 import com.example.domain.astronomy.WorshipAndCalendarEngine
 import com.example.ui.HisabUiState
@@ -235,6 +236,34 @@ fun WorshipScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        // Annual Rashdul Qiblat (Istiwa A'zam)
+        item {
+            val annualDates = ExtendedAstronomyEngine.annualRashdulQiblatDates(state.today.year)
+            EditorialCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Text("Istiwa A'zam (Rashdul Qiblat Tahunan)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Matahari melintas tepat di atas Ka'bah — bayangan benda tegak menunjuk arah Kiblat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                annualDates.forEachIndexed { idx, (dateLabel, timeLabel) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(dateLabel, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        Text(timeLabel, style = MonoMetricStyle.copy(color = MaterialTheme.colorScheme.primary))
+                    }
+                    if (idx < annualDates.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
                 }
             }
         }

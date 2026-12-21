@@ -35,6 +35,7 @@ import java.util.Locale
 @Composable
 fun SkyScreen(
     state: HisabUiState,
+    onApplyAtmosphere: (Double, Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val report = state.hisabReport
@@ -125,6 +126,17 @@ fun SkyScreen(
                     )
                 }
             }
+        }
+
+        // Twilight timings & editable Bennett refraction controls
+        item {
+            AtmosphereTwilightCard(
+                twilight = state.twilight,
+                pressureMbar = state.config.pressureMbar,
+                temperatureC = state.config.temperatureC,
+                tzShort = loc.timezoneLabel.substringBefore(" "),
+                onApplyAtmosphere = onApplyAtmosphere,
+            )
         }
 
         // 24-hour curve chart

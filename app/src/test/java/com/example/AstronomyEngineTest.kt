@@ -4,6 +4,8 @@ import com.example.domain.astronomy.ComparisonOp
 import com.example.domain.astronomy.CustomCriteriaRule
 import com.example.domain.astronomy.CustomMetric
 import com.example.domain.astronomy.EphemerisEngine
+import com.example.domain.astronomy.ExtendedAstronomyEngine
+import com.example.domain.astronomy.HisabCalculationConfig
 import com.example.domain.astronomy.HisabCalculator
 import com.example.domain.astronomy.ObserverLocation
 import com.example.domain.astronomy.TimeScale
@@ -88,4 +90,64 @@ class AstronomyEngineTest {
         assertTrue(h.month in 1..12)
         assertTrue(h.day in 1..30)
     }
+
+    @Test
+    fun brightLimbAngle_isInValidCircleRange() {
+        val report = HisabCalculator.calculate(2026, 12, 20, ObserverLocation.DEFAULT_JAKARTA)
+        val angle = ExtendedAstronomyEngine.brightLimbPositionAngleDeg(report.metrics)
+        assertTrue("Expected angle in [0, 360), got $angle", angle >= 0.0 && angle < 360.0)
+    }
+
+    @Test
+    fun visibilityGridIndonesia_returnsCompleteGrid() {
+        val grid = ExtendedAstronomyEngine.computeVisibilityGridIndonesia(
+            year = 2026,
+            month = 3,
+            day = 19,
+            config = HisabCalculationConfig(),
+        )
+        assertEquals(grid.lats.size * grid.lons.size, grid.points.size)
+        assertTrue(grid.points.isNotEmpty())
+        assertTrue(grid.points.all { it.yallopZone in setOf("A", "B", "C", "D", "E", "F") })
+    }
+
+    @Test
+    fun annualHijriPredictions_returnsTwelveDistinctMonths() {
+        val preds = ExtendedAstronomyEngine.computeAnnualHijriPredictions(
+            hijriYear = 1447,
+            observer = ObserverLocation.DEFAULT_JAKARTA,
+            config = HisabCalculationConfig(),
+        )
+        assertEquals(12, preds.size)
+        assertEquals((1..12).toList(), preds.map { it.monthNumber })
+    }
+
+    @Test
+    fun eclipseScanner_detectsAtLeastFourEclipsesIn2026() {
+        val eclipses = ExtendedAstronomyEngine.scanEclipsesForYear(2026, ObserverLocation.DEFAULT_JAKARTA)
+        assertTrue("Expected >= 4 eclipses in 2026, got ${eclipses.size}", eclipses.size >= 4)
+        assertTrue(eclipses.any { it.isSolar })
+        assertTrue(eclipses.any { !it.isSolar })
+    }
+
+    @Test
+    fun twilightTimings_areChronologicallyOrdered() {
+        val t = ExtendedAstronomyEngine.computeTwilightTimings(2026, 3, 20, ObserverLocation.DEFAULT_JAKARTA)
+        val astroDawn = requireNotNull(t.astroDawnHour)
+        val nautDawn = requireNotNull(t.nauticalDawnHour)
+        val civilDawn = requireNotNull(t.civilDawnHour)
+        val sunrise = requireNotNull(t.sunriseLocalHour)
+        val sunset = requireNotNull(t.sunsetLocalHour)
+        val civilDusk = requireNotNull(t.civilDuskHour)
+        val nautDusk = requireNotNull(t.nauticalDuskHour)
+        val astroDusk = requireNotNull(t.astroDuskHour)
+        assertTrue(astroDawn < nautDawn)
+        assertTrue(nautDawn < civilDawn)
+        assertTrue(civilDawn < sunrise)
+        assertTrue(sunrise < sunset)
+        assertTrue(sunset < civilDusk)
+        assertTrue(civilDusk < nautDusk)
+        assertTrue(nautDusk < astroDusk)
+    }
 }
+

@@ -30,7 +30,9 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -86,6 +88,8 @@ fun HisabScreen(
     onRemoveCustomRule: (Int) -> Unit,
     onSaveReport: () -> Unit,
     onShareReport: () -> Unit,
+    onExportPdf: () -> Unit,
+    onExportCsv: () -> Unit,
     onRecalculate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -261,7 +265,10 @@ fun HisabScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Refraksi Bennett (P=1010 mbar, T=27°C)", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                String.format(Locale.US, "Refraksi Bennett (P=%.0f mbar, T=%.1f°C)", state.config.pressureMbar, state.config.temperatureC),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                             Switch(
                                 checked = state.config.useRefraction,
                                 onCheckedChange = { onUpdateConfig(state.config.copy(useRefraction = it)) },
@@ -326,7 +333,30 @@ fun HisabScreen(
                             .testTag("hisab_share_button"),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Bagikan laporan", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Share, contentDescription = "Bagikan teks", modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (report != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = onExportPdf,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("hisab_export_pdf"),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ekspor PDF", style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = onExportCsv,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("hisab_export_csv"),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ekspor CSV", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
@@ -413,6 +443,23 @@ fun HisabScreen(
                 }
             }
 
+            // Proportional Western Horizon Geometry Diagram
+            item {
+                EditorialCard {
+                    Text("Visualisasi Geometri Hilal Saat Ghurub", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Posisi proporsional Matahari & Bulan terhadap ufuk barat, garis batas 3° Neo-MABIMS, dan kemiringan sabit (χ).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    WesternHorizonCanvas(
+                        metrics = m,
+                        brightLimbAngleDeg = state.brightLimbAngleDeg,
+                    )
+                }
+            }
+
             // Six Independent Method Evaluation Cards
             item {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -446,16 +493,33 @@ fun HisabScreen(
                 }
             }
 
-            // Scientific Provenance Footer
+            // Ephemeris Precision Validation Card (Geocentric vs Topocentric Parallax & Refraction)
             item {
+                val parallaxDelta = m.moon.topocentricGeometricAltDeg - m.moon.geocentricAltDeg
                 EditorialCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Text("Keterlacakan Ilmiah (Provenance)", style = MaterialTheme.typography.titleSmall)
+                    Text("Validasi Efemeris: Geosentrik vs Toposentrik", style = MaterialTheme.typography.titleSmall)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Engine: ${m.metadata.engineVersion}", style = MonoMetricStyle)
-                    Text("Efemeris: ${m.metadata.providerName}", style = MaterialTheme.typography.bodySmall)
-                    Text("Referensi: ${m.metadata.referenceFrame}", style = MaterialTheme.typography.bodySmall)
-                    Text("Skala Waktu: ${m.metadata.timeScaleNote} (ΔT = ${String.format(Locale.US, "%.2f", m.deltaTSeconds)} dtk)", style = MaterialTheme.typography.bodySmall)
-                    Text("Refraksi: ${if (state.config.useRefraction) m.metadata.refractionModel else "Nonaktif (Geometris Murni)"}", style = MaterialTheme.typography.bodySmall)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Koreksi Paralaks (Δh)", style = MaterialTheme.typography.bodySmall)
+                        Text(String.format(Locale.US, "%+.3f° (HP %.3f°)", parallaxDelta, m.moon.horizontalParallaxDeg), style = MonoMetricStyle)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Koreksi Refraksi (ΔR)", style = MaterialTheme.typography.bodySmall)
+                        Text(String.format(Locale.US, "%+.3f°", m.moon.refractionDeg), style = MonoMetricStyle)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ΔT (TT − UT1)", style = MaterialTheme.typography.bodySmall)
+                        Text(String.format(Locale.US, "%.2f detik", m.deltaTSeconds), style = MonoMetricStyle)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Engine: ${m.metadata.engineVersion} • ${m.metadata.providerName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Refraksi: ${if (state.config.useRefraction) String.format(Locale.US, "Bennett (P=%.0f mbar, T=%.1f°C)", state.config.pressureMbar, state.config.temperatureC) else "Nonaktif (Geometris Murni)"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
